@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+      - name: vet
+        run: go vet ./...
+
+      - name: build
+        run: make build
+
+      # The suite is filtered to the scope this build claims: elections,
+      # replication and the raw-node contract. The snapshot tests are excluded
+      # because snapshots and log compaction are not built yet.
+      - name: consensus core
+        run: go test ./raft/ -run '2A' -count=1 -v
+
+      - name: storage and raw API
+        run: go test ./kv/... -count=1 -v
+
+      - name: race detector
+        run: go test ./raft/ -run '2A' -count=1 -race

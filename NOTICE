@@ -1,0 +1,11 @@
+tessera
+
+This product includes software developed at the TiKV Project
+(https://github.com/tikv/tikv), licensed under the Apache License 2.0, and
+software developed by The etcd Authors (https://github.com/etcd-io/etcd), also
+licensed under the Apache License 2.0.
+
+Portions of raft/ are derived from etcd's raft package. Portions of kv/util,
+proto/ and log/ are derived from the TiKV project's tooling. Files that came
+from either source keep their original copyright header; the files written for
+this project carry none.
