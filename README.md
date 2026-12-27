@@ -5,9 +5,9 @@
 **A Go key-value store built on a standalone Raft consensus core, Badger storage, gRPC, and an interactive inspection console.**
 
 [![CI](https://github.com/Tuhin-SnapD/tessera/actions/workflows/ci.yml/badge.svg)](https://github.com/Tuhin-SnapD/tessera/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/badge/Go-1.13%2B%20(tested%201.25%20%26%201.26)-00ADD8?logo=go&logoColor=white)](https://go.dev/)
-[![gRPC](https://img.shields.io/badge/API-gRPC%20%2F%20Protobuf-244C5A?logo=grpc&logoColor=white)](proto/proto/tinykvpb.proto)
-[![Storage](https://img.shields.io/badge/Storage-Badger%20v1.5.1-E55B13)](https://github.com/Connor1996/badger)
+[![Go](https://img.shields.io/badge/Go-1.13%2B-00ADD8.svg?logo=go&logoColor=white)](https://go.dev/)
+[![gRPC](https://img.shields.io/badge/API-gRPC-244C5A.svg?logo=grpc&logoColor=white)](proto/proto/tinykvpb.proto)
+[![Storage](https://img.shields.io/badge/Storage-Badger_v1.5.1-E55B13.svg)](https://github.com/Connor1996/badger)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
 [Overview](#overview) · [Interactive Console](#interactive-console) · [Architecture](#architecture) · [Quick Start](#quick-start) · [gRPC API](#grpc-api-surface) · [Verification](#verification) · [Roadmap](#current-boundaries--roadmap)
