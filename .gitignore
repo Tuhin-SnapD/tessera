@@ -1,4 +1,43 @@
-bin/*
+# Build outputs
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.out
+
+# Go test & coverage artifacts
 *.test
-.idea*
-.vscode*
+coverage.txt
+coverage.html
+*.coverprofile
+*.prof
+
+# Local runtime data & Badger database files
+data/
+tmp/
+*.sst
+*.vlog
+*.lock
+MANIFEST
+DISCARD
+blob_change.log
+*.log
+
+# Environment & local overrides
+.env
+.env.*
+!.env.example
+
+# Editors & IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
