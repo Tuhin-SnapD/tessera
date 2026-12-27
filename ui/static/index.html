@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>tessera — Raft &amp; KV Console</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+        <rect x="2" y="2" width="10" height="10" rx="2" fill="#f59e0b"/>
+        <rect x="16" y="2" width="10" height="10" rx="2" fill="#38bdf8" opacity="0.9"/>
+        <rect x="2" y="16" width="10" height="10" rx="2" fill="#10b981" opacity="0.9"/>
+        <rect x="16" y="16" width="10" height="10" rx="2" fill="#a78bfa" opacity="0.8"/>
+      </svg>
+      <div>
+        <div class="brand-name">tessera</div>
+        <div class="brand-sub">Raft Core &amp; Badger Raw KV Console</div>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="raft" role="tab" aria-selected="true">
+        <span class="tab-dot raft-dot"></span>Raft Consensus
+      </button>
+      <button class="tab" data-tab="kv" role="tab" aria-selected="false">
+        <span class="tab-dot kv-dot"></span>Live KV Store
+      </button>
+      <button class="tab" data-tab="arch" role="tab" aria-selected="false">
+        <span class="tab-dot arch-dot"></span>Architecture &amp; Scope
+      </button>
+    </nav>
+
+    <div class="status-pills">
+      <div class="pill" id="pill-raft" title="Real in-process raft.RawNode cluster">
+        <span class="indicator ok"></span>
+        <span id="pill-raft-text">Raft: —</span>
+      </div>
+      <div class="pill" id="pill-kv" title="Live gRPC connection to tessera server">
+        <span class="indicator warn" id="pill-kv-ind"></span>
+        <span id="pill-kv-text">gRPC: connecting</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <main class="container">
+    <!-- ==================== TAB 1: RAFT CONSENSUS ==================== -->
+    <section class="panel-view active" id="view-raft">
+      <div class="scope-banner">
+        <span class="badge badge-info">REAL CORE · VIRTUAL NETWORK</span>
+        <span>
+          Driving actual <code>raft.RawNode</code> instances via <code>Ready()</code> / <code>Advance()</code> and <code>MemoryStorage</code>.
+          Multi-node transport is simulated in-process because <code>kv/main.go</code> is currently single-node.
+        </span>
+      </div>
+
+      <!-- Controls Toolbar -->
+      <div class="toolbar card">
+        <div class="toolbar-group">
+          <button class="btn btn-primary" id="btn-play-pause">Pause</button>
+          <button class="btn" id="btn-tick-1" title="Advance clock by 1 tick">Tick +1</button>
+          <button class="btn" id="btn-tick-5" title="Advance clock by 5 ticks">Tick +5</button>
+          <button class="btn" id="btn-deliver-one" title="Deliver next queued message">Step Msg</button>
+          <button class="btn" id="btn-deliver-all" title="Flush all queued messages">Flush Msgs</button>
+        </div>
+
+        <div class="toolbar-sep"></div>
+
+        <div class="toolbar-group">
+          <label class="ctrl-label">Speed
+            <select id="sel-speed" class="select-sm">
+              <option value="900">0.5×</option>
+              <option value="350" selected>1×</option>
+              <option value="180">2×</option>
+              <option value="90">4×</option>
+            </select>
+          </label>
+          <label class="ctrl-label">Drop
+            <input type="range" id="rng-drop" min="0" max="50" step="5" value="0" />
+            <span class="mono" id="lbl-drop">0%</span>
+          </label>
+          <label class="toggle-chip" title="When off, messages queue in-flight so you can deliver them one at a time">
+            <input type="checkbox" id="chk-autodeliver" checked /> Auto-deliver
+          </label>
+        </div>
+
+        <div class="toolbar-sep"></div>
+
+        <div class="toolbar-group">
+          <button class="btn btn-scenario" data-scenario="split-brain">Split Brain</button>
+          <button class="btn btn-scenario" data-scenario="leader-crash">Crash Leader</button>
+          <button class="btn btn-scenario" data-scenario="packet-loss">Packet Loss</button>
+          <button class="btn" id="btn-heal">Heal All</button>
+        </div>
+
+        <div class="toolbar-group right">
+          <select id="sel-nodes" class="select-sm" title="Cluster size">
+            <option value="3">3 Nodes</option>
+            <option value="5" selected>5 Nodes</option>
+          </select>
+          <button class="btn btn-danger-ghost" id="btn-reset">Reset</button>
+        </div>
+      </div>
+
+      <!-- Main Raft Grid: Topology + Node Inspector -->
+      <div class="raft-grid">
+        <div class="card topology-card">
+          <div class="card-head">
+            <div>
+              <h2>Cluster Topology</h2>
+              <p class="muted">Click a node to inspect · Click any link line to cut or restore that connection</p>
+            </div>
+            <div class="legend">
+              <span><i class="lg-dot lg-leader"></i>Leader</span>
+              <span><i class="lg-dot lg-candidate"></i>Candidate</span>
+              <span><i class="lg-dot lg-follower"></i>Follower</span>
+              <span><i class="lg-dot lg-down"></i>Down</span>
+              <span><i class="lg-line lg-cut"></i>Partition</span>
+            </div>
+          </div>
+
+          <div class="svg-wrap">
+            <div class="cluster-hud">
+              <div><span class="hud-k">Tick</span><span class="hud-v mono" id="hud-tick">0</span></div>
+              <div><span class="hud-k">Term</span><span class="hud-v mono" id="hud-term">0</span></div>
+              <div><span class="hud-k">Leader</span><span class="hud-v mono" id="hud-leader">—</span></div>
+              <div><span class="hud-k">In-flight</span><span class="hud-v mono" id="hud-inflight">0</span></div>
+              <div><span class="hud-k">Partitions</span><span class="hud-v mono" id="hud-cut">0</span></div>
+            </div>
+            <svg id="raft-svg" viewBox="0 0 640 370" aria-label="Raft cluster topology"></svg>
+          </div>
+
+          <!-- Propose Entry Bar -->
+          <form class="propose-bar" id="form-propose">
+            <select id="sel-propose-target" class="select-sm" title="Node to receive MsgPropose">
+              <option value="0">Auto (Leader)</option>
+            </select>
+            <input type="text" id="inp-propose" class="input" placeholder="Propose command, e.g. PUT x=42 or DEL x" value="PUT x=42" />
+            <button type="submit" class="btn btn-primary">Propose</button>
+            <button type="button" class="btn btn-ghost" data-cmd="PUT lang=go">PUT lang=go</button>
+            <button type="button" class="btn btn-ghost" data-cmd="PUT count=7">PUT count=7</button>
+            <button type="button" class="btn btn-ghost" data-cmd="DEL x">DEL x</button>
+            <label class="toggle-chip" title="Mirror newly committed PUT/DEL entries to the live Badger gRPC server (default CF)">
+              <input type="checkbox" id="chk-sync-kv" /> Sync → Live KV
+            </label>
+          </form>
+        </div>
+
+        <!-- Right: Node Inspector / Ready() / Messages -->
+        <div class="card inspector-card">
+          <div class="subtabs">
+            <button class="subtab active" data-subtab="node">Node <span id="subtab-node-id">N1</span></button>
+            <button class="subtab" data-subtab="ready">Ready() / Advance</button>
+            <button class="subtab" data-subtab="msgs">Messages</button>
+          </div>
+
+          <div class="subview active" id="subview-node">
+            <div class="node-head" id="inspector-node-head"></div>
+            <div class="node-actions" id="inspector-node-actions"></div>
+            <div class="kv-grid" id="inspector-node-meta"></div>
+
+            <div class="section-mini">
+              <h3>Replication Progress (<code>raft.Prs</code>)</h3>
+              <div id="inspector-progress"></div>
+            </div>
+
+            <div class="section-mini">
+              <h3>Applied State Machine (from <code>CommittedEntries</code>)</h3>
+              <div id="inspector-kv-state"></div>
+            </div>
+          </div>
+
+          <div class="subview" id="subview-ready">
+            <div class="scroll-list mono" id="ready-list"></div>
+          </div>
+
+          <div class="subview" id="subview-msgs">
+            <div class="msg-filter">
+              <label class="toggle-chip"><input type="checkbox" id="chk-hide-hb" checked /> Hide heartbeats</label>
+              <span class="muted" id="msg-count">0 events</span>
+            </div>
+            <div class="scroll-list mono" id="msg-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Replicated Log Strips -->
+      <div class="card log-card">
+        <div class="card-head">
+          <div>
+            <h2>Replicated Logs</h2>
+            <p class="muted">Color-coded by term · solid green underline = committed · dashed = uncommitted · red outline = divergent term vs leader</p>
+          </div>
+          <div class="term-legend" id="term-legend"></div>
+        </div>
+        <div class="log-strips" id="log-strips"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LIVE KV WORKBENCH ==================== -->
+    <section class="panel-view" id="view-kv">
+      <div class="scope-banner kv-banner">
+        <span class="badge badge-ok">LIVE gRPC · BADGER v1.5.1</span>
+        <span>
+          Talking directly to <code>tinykvpb.TinyKv</code> over gRPC. Keys are stored in Badger prefixed with <code>{cf}_{key}</code> via <code>engine_util.KeyWithCF</code>.
+        </span>
+        <form class="reconnect-form" id="form-reconnect">
+          <input type="text" id="inp-kv-addr" class="input input-sm mono" value="127.0.0.1:20160" />
+          <button type="submit" class="btn btn-sm">Reconnect</button>
+        </form>
+      </div>
+
+      <div class="kv-stats-row">
+        <div class="stat-card">
+          <div class="stat-k">Connection</div>
+          <div class="stat-v" id="kv-stat-conn">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-k">Ping Latency</div>
+          <div class="stat-v mono" id="kv-stat-lat">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-k">Scanned Keys</div>
+          <div class="stat-v mono" id="kv-stat-keys">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-k">Active CF</div>
+          <div class="stat-v mono" id="kv-stat-cf">default</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-k">Total RPCs</div>
+          <div class="stat-v mono" id="kv-stat-rpcs">0</div>
+        </div>
+      </div>
+
+      <div class="kv-grid-main">
+        <!-- Left: Operations -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Raw KV Operations</h2>
+          </div>
+
+          <div class="cf-tabs" role="tablist">
+            <button class="cf-tab active" data-cf="default">default</button>
+            <button class="cf-tab" data-cf="write">write</button>
+            <button class="cf-tab" data-cf="lock">lock</button>
+          </div>
+
+          <div class="form-stack">
+            <div class="form-row">
+              <label class="ctrl-label">Key</label>
+              <select id="sel-kv-enc" class="select-sm">
+                <option value="utf8" selected>UTF-8</option>
+                <option value="hex">Hex</option>
+                <option value="base64">Base64</option>
+              </select>
+            </div>
+            <input type="text" id="inp-kv-key" class="input mono" placeholder="e.g. hello" />
+
+            <label class="ctrl-label">Value</label>
+            <textarea id="inp-kv-val" class="input textarea mono" rows="3" placeholder="e.g. world"></textarea>
+
+            <div class="btn-grid">
+              <button class="btn btn-primary" id="btn-kv-put">RawPut</button>
+              <button class="btn" id="btn-kv-get">RawGet</button>
+              <button class="btn btn-danger-ghost" id="btn-kv-del">RawDelete</button>
+            </div>
+
+            <div id="kv-result-box" class="result-box" hidden></div>
+
+            <div class="divider"></div>
+
+            <div class="form-row">
+              <label class="ctrl-label">RawScan</label>
+              <input type="number" id="inp-scan-limit" class="input input-sm mono" style="width:74px" value="100" min="1" max="1000" />
+            </div>
+            <input type="text" id="inp-scan-start" class="input mono" placeholder="StartKey (empty = beginning)" />
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btn-kv-scan">Scan CF</button>
+              <button class="btn" id="btn-kv-seed">Seed Sample Data</button>
+              <button class="btn btn-ghost" id="btn-kv-export">Export JSON</button>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="grpcurl-box">
+              <div class="form-row">
+                <span class="muted">Equivalent <code>grpcurl</code></span>
+                <button class="btn btn-sm btn-ghost" id="btn-copy-grpcurl">Copy</button>
+              </div>
+              <pre class="code-block" id="kv-grpcurl">Run an operation to see its grpcurl command.</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Keyspace Table + API Boundary -->
+        <div class="kv-right-col">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Keyspace (<code id="lbl-table-cf">default</code>)</h2>
+                <p class="muted">Consistent snapshot returned by <code>RawScan</code> · raw Badger prefix shown per key</p>
+              </div>
+              <div class="toolbar-group">
+                <input type="text" id="inp-kv-filter" class="input input-sm" placeholder="Filter keys..." />
+                <select id="sel-val-disp" class="select-sm">
+                  <option value="utf8" selected>UTF-8</option>
+                  <option value="hex">Hex</option>
+                  <option value="base64">Base64</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Key</th>
+                    <th>Badger Key</th>
+                    <th>Value</th>
+                    <th class="num">Size</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="kv-table-body">
+                  <tr><td colspan="5" class="empty-cell">Click <strong>Scan CF</strong> or <strong>Seed Sample Data</strong> to inspect keys.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>API Boundary Explorer</h2>
+                <p class="muted">Calls every RPC on <code>tinykvpb.TinyKvServer</code> to verify what returns <code>ErrNotImplemented</code></p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btn-probe-all">Probe All RPCs</button>
+            </div>
+            <div class="probe-grid" id="probe-grid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Live RPC Trace</h2>
+              <button class="btn btn-sm btn-ghost" id="btn-clear-rpc">Clear</button>
+            </div>
+            <div class="table-wrap short-wrap">
+              <table class="data-table mono small-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Method</th>
+                    <th>CF</th>
+                    <th>Key</th>
+                    <th>Status</th>
+                    <th class="num">Latency</th>
+                    <th>Detail</th>
+                  </tr>
+                </thead>
+                <tbody id="rpc-history-body">
+                  <tr><td colspan="7" class="empty-cell">No RPCs recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ARCHITECTURE & SCOPE ==================== -->
+    <section class="panel-view" id="view-arch">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>System Architecture</h2>
+            <p class="muted">Exact boundary between what is wired and running today versus what is standalone or not yet built</p>
+          </div>
+        </div>
+        <div class="arch-svg-wrap">
+          <svg viewBox="0 0 920 310" class="arch-svg" aria-label="tessera architecture diagram">
+            <defs>
+              <marker id="arr-ok" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 Z" fill="#10b981"/>
+              </marker>
+              <marker id="arr-info" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 Z" fill="#38bdf8"/>
+              </marker>
+              <marker id="arr-off" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 Z" fill="#475569"/>
+              </marker>
+            </defs>
+
+            <!-- Live Path Container -->
+            <rect x="20" y="20" width="880" height="118" rx="12" fill="#0d171c" stroke="#10b981" stroke-opacity="0.4" stroke-dasharray="5 4"/>
+            <text x="38" y="42" fill="#10b981" font-size="11" font-weight="600" letter-spacing="0.08em">LIVE PERSISTED PATH (RUNNING NOW)</text>
+
+            <rect x="40" y="60" width="150" height="58" rx="8" fill="#131c2b" stroke="#38bdf8"/>
+            <text x="115" y="85" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">Web Console</text>
+            <text x="115" y="103" text-anchor="middle" fill="#8b949e" font-size="11">HTTP / JSON</text>
+
+            <line x1="190" y1="89" x2="238" y2="89" stroke="#10b981" stroke-width="2" marker-end="url(#arr-ok)"/>
+
+            <rect x="242" y="60" width="170" height="58" rx="8" fill="#131c2b" stroke="#10b981"/>
+            <text x="327" y="85" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">kv/server (gRPC)</text>
+            <text x="327" y="103" text-anchor="middle" fill="#8b949e" font-size="11">RawGet · Put · Del · Scan</text>
+
+            <line x1="412" y1="89" x2="462" y2="89" stroke="#10b981" stroke-width="2" marker-end="url(#arr-ok)"/>
+
+            <rect x="466" y="60" width="185" height="58" rx="8" fill="#131c2b" stroke="#10b981"/>
+            <text x="558" y="85" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">StandAloneStorage</text>
+            <text x="558" y="103" text-anchor="middle" fill="#8b949e" font-size="11">CF: default · write · lock</text>
+
+            <line x1="651" y1="89" x2="701" y2="89" stroke="#10b981" stroke-width="2" marker-end="url(#arr-ok)"/>
+
+            <rect x="705" y="60" width="175" height="58" rx="8" fill="#131c2b" stroke="#10b981"/>
+            <text x="792" y="85" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">Badger v1.5.1</text>
+            <text x="792" y="103" text-anchor="middle" fill="#8b949e" font-size="11">Snapshot Txn · WriteBatch</text>
+
+            <!-- Consensus Core Container -->
+            <rect x="20" y="158" width="560" height="128" rx="12" fill="#121422" stroke="#38bdf8" stroke-opacity="0.4" stroke-dasharray="5 4"/>
+            <text x="38" y="180" fill="#38bdf8" font-size="11" font-weight="600" letter-spacing="0.08em">CONSENSUS CORE (BUILT &amp; TESTED · STANDALONE)</text>
+
+            <rect x="40" y="198" width="165" height="66" rx="8" fill="#131c2b" stroke="#f59e0b"/>
+            <text x="122" y="224" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">raft.RawNode × N</text>
+            <text x="122" y="242" text-anchor="middle" fill="#8b949e" font-size="11">Elections · Log Repair</text>
+            <text x="122" y="256" text-anchor="middle" fill="#8b949e" font-size="10">Ready() / Advance()</text>
+
+            <line x1="205" y1="231" x2="250" y2="231" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-info)"/>
+
+            <rect x="254" y="198" width="150" height="66" rx="8" fill="#131c2b" stroke="#38bdf8"/>
+            <text x="329" y="224" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">Virtual Network</text>
+            <text x="329" y="242" text-anchor="middle" fill="#8b949e" font-size="11">Partitions · Drops</text>
+            <text x="329" y="256" text-anchor="middle" fill="#8b949e" font-size="10">In-process (UI host)</text>
+
+            <line x1="404" y1="231" x2="438" y2="231" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-info)"/>
+
+            <rect x="442" y="198" width="120" height="66" rx="8" fill="#131c2b" stroke="#38bdf8"/>
+            <text x="502" y="224" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">MemoryStorage</text>
+            <text x="502" y="242" text-anchor="middle" fill="#8b949e" font-size="11">HardState &amp; Log</text>
+
+            <!-- Missing Wire -->
+            <line x1="562" y1="210" x2="562" y2="118" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arr-off)"/>
+            <text x="556" y="150" text-anchor="end" fill="#64748b" font-size="10">not wired yet</text>
+
+            <!-- Not Built Container -->
+            <rect x="600" y="158" width="300" height="128" rx="12" fill="#181216" stroke="#f43f5e" stroke-opacity="0.35" stroke-dasharray="5 4"/>
+            <text x="618" y="180" fill="#fb7185" font-size="11" font-weight="600" letter-spacing="0.08em">NOT BUILT IN THIS REPO</text>
+
+            <text x="620" y="206" fill="#cbd5e1" font-size="12">• Snapshots &amp; log compaction</text>
+            <text x="620" y="226" fill="#cbd5e1" font-size="12">• Multi-node server wiring &amp; peer RPC</text>
+            <text x="620" y="246" fill="#cbd5e1" font-size="12">• Multi-raft / sharding / rebalancing</text>
+            <text x="620" y="266" fill="#cbd5e1" font-size="12">• Transactions / MVCC / Coprocessor</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="arch-cards">
+        <div class="card">
+          <h3>What is Built</h3>
+          <ul class="clean-list">
+            <li><span class="badge badge-ok">PASS</span><div><strong>Raft Consensus Core (<code>raft/</code>)</strong> — Randomized election timeout, single vote per term, up-to-date log check, leader no-op append, one-by-one <code>Next</code> rollback repair, current-term-only quorum commit, and <code>Ready()</code>/<code>Advance()</code>.</div></li>
+            <li><span class="badge badge-ok">PASS</span><div><strong>Single-Node Storage (<code>kv/storage/</code>)</strong> — Badger-backed <code>StandAloneStorage</code> with <code>default</code>, <code>write</code>, and <code>lock</code> column families, atomic <code>WriteBatch</code>, and snapshot transaction readers.</div></li>
+            <li><span class="badge badge-ok">PASS</span><div><strong>Raw KV gRPC API (<code>kv/server/</code>)</strong> — Live <code>RawGet</code>, <code>RawPut</code>, <code>RawDelete</code>, and <code>RawScan</code> endpoints over <code>tinykvpb.TinyKvServer</code>.</div></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>What is Not Built</h3>
+          <ul class="clean-list">
+            <li><span class="badge badge-off">MISSING</span><div><strong>Snapshots &amp; log compaction</strong> — Log grows without bound; snapshot tests outside <code>-run '2A'</code> are excluded from CI.</div></li>
+            <li><span class="badge badge-off">MISSING</span><div><strong>Multi-node server wiring</strong> — <code>kv/main.go</code> runs one standalone node with no Raft peer transport or Raft Badger engine.</div></li>
+            <li><span class="badge badge-off">MISSING</span><div><strong>Multi-raft &amp; Scheduler</strong> — Single group only; no region splits or rebalancing.</div></li>
+            <li><span class="badge badge-off">MISSING</span><div><strong>Transactions &amp; Coprocessor</strong> — Explicitly answer <code>ErrNotImplemented</code> (<code>not implemented in this build</code>).</div></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

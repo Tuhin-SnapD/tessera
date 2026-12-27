@@ -1,6 +1,7 @@
 package server
 
 import (
+	"io/ioutil"
 	"os"
 	"testing"
 
@@ -29,6 +30,7 @@ func Get(s *standalone_storage.StandAloneStorage, cf string, key []byte) ([]byte
 	if err != nil {
 		return nil, err
 	}
+	defer reader.Close()
 	return reader.GetCF(cf, key)
 }
 
@@ -40,6 +42,17 @@ func Iter(s *standalone_storage.StandAloneStorage, cf string) (engine_util.DBIte
 	return reader.IterCF(cf), nil
 }
 
+func newTestConfig(t *testing.T) *config.Config {
+	t.Helper()
+	conf := config.NewTestConfig()
+	dir, err := ioutil.TempDir("", "tessera-server-test")
+	if err != nil {
+		t.Fatalf("create temp dir: %v", err)
+	}
+	conf.DBPath = dir
+	return conf
+}
+
 func cleanUpTestData(conf *config.Config) error {
 	if conf != nil {
 		return os.RemoveAll(conf.DBPath)
@@ -48,7 +61,7 @@ func cleanUpTestData(conf *config.Config) error {
 }
 
 func TestRawGet1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -68,7 +81,7 @@ func TestRawGet1(t *testing.T) {
 }
 
 func TestRawGetNotFound1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -86,7 +99,7 @@ func TestRawGetNotFound1(t *testing.T) {
 }
 
 func TestRawPut1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -109,7 +122,7 @@ func TestRawPut1(t *testing.T) {
 }
 
 func TestRawGetAfterRawPut1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -150,7 +163,7 @@ func TestRawGetAfterRawPut1(t *testing.T) {
 }
 
 func TestRawGetAfterRawDelete1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -178,7 +191,7 @@ func TestRawGetAfterRawDelete1(t *testing.T) {
 }
 
 func TestRawDelete1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -202,7 +215,7 @@ func TestRawDelete1(t *testing.T) {
 }
 
 func TestRawScan1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -235,7 +248,7 @@ func TestRawScan1(t *testing.T) {
 }
 
 func TestRawScanAfterRawPut1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -275,7 +288,7 @@ func TestRawScanAfterRawPut1(t *testing.T) {
 }
 
 func TestRawScanAfterRawDelete1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
@@ -314,7 +327,7 @@ func TestRawScanAfterRawDelete1(t *testing.T) {
 }
 
 func TestIterWithRawDelete1(t *testing.T) {
-	conf := config.NewTestConfig()
+	conf := newTestConfig(t)
 	s := standalone_storage.NewStandAloneStorage(conf)
 	s.Start()
 	server := NewServer(s)
