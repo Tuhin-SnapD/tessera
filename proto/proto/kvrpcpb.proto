@@ -50,7 +50,8 @@ message RawDeleteResponse {
 message RawScanRequest {
     Context context = 1;
     bytes start_key = 2;
-    // The maximum number of values read.
+    // The maximum number of values read; 0 means the server maximum (10000).
+    // Limits above the server maximum are rejected.
     uint32 limit = 3;
     string cf = 4;
 

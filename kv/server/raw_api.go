@@ -11,6 +11,15 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const (
+	// MaxRawScanPairs is the maximum number of pairs a single RawScan may
+	// return. A request limit above this is rejected; limit 0 means use this
+	// maximum.
+	MaxRawScanPairs = 10000
+	// MaxRawScanBytes bounds the key/value bytes materialized by one scan.
+	MaxRawScanBytes = 8 << 20
+)
+
 // The functions below are Server's Raw API. (implements TinyKvServer).
 // Some helper methods can be found in sever.go in the current directory
 
@@ -63,10 +72,21 @@ func (server *Server) RawDelete(_ context.Context, req *kvrpcpb.RawDeleteRequest
 	return &kvrpcpb.RawDeleteResponse{}, nil
 }
 
-// RawScan scan the data starting from the start key up to limit. and return the corresponding result
+// RawScan scans the data starting from the start key up to limit and returns
+// the corresponding result. A limit of 0 means up to MaxRawScanPairs; limits
+// above MaxRawScanPairs and responses above MaxRawScanBytes are rejected with a
+// clear error rather than silently truncated.
 func (server *Server) RawScan(_ context.Context, req *kvrpcpb.RawScanRequest) (*kvrpcpb.RawScanResponse, error) {
 	if err := validateCF(req.Cf); err != nil {
 		return nil, err
+	}
+	limit := req.Limit
+	if limit == 0 {
+		limit = MaxRawScanPairs
+	}
+	if limit > MaxRawScanPairs {
+		return nil, status.Errorf(codes.InvalidArgument,
+			"RawScan limit %d exceeds maximum of %d pairs", req.Limit, MaxRawScanPairs)
 	}
 	reader, err := server.storage.Reader(req.Context)
 	if err != nil {
@@ -75,10 +95,11 @@ func (server *Server) RawScan(_ context.Context, req *kvrpcpb.RawScanRequest) (*
 	defer reader.Close()
 
 	var pairs []*kvrpcpb.KvPair
+	var pairBytes int
 	iter := reader.IterCF(req.Cf)
 	defer iter.Close()
 	for iter.Seek(req.StartKey); iter.Valid(); iter.Next() {
-		if uint32(len(pairs)) >= req.Limit {
+		if uint32(len(pairs)) >= limit {
 			break
 		}
 		item := iter.Item()
@@ -86,7 +107,14 @@ func (server *Server) RawScan(_ context.Context, req *kvrpcpb.RawScanRequest) (*
 		if err != nil {
 			return nil, err
 		}
-		pairs = append(pairs, &kvrpcpb.KvPair{Key: item.KeyCopy(nil), Value: val})
+		key := item.KeyCopy(nil)
+		if pairBytes+len(key)+len(val) > MaxRawScanBytes {
+			return nil, status.Errorf(codes.ResourceExhausted,
+				"RawScan response exceeds maximum of %d bytes (%d pairs)",
+				MaxRawScanBytes, MaxRawScanPairs)
+		}
+		pairBytes += len(key) + len(val)
+		pairs = append(pairs, &kvrpcpb.KvPair{Key: key, Value: val})
 	}
 	return &kvrpcpb.RawScanResponse{Kvs: pairs}, nil
 }
