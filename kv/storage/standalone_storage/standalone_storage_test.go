@@ -1,6 +1,8 @@
 package standalone_storage
 
 import (
+	"io/ioutil"
+	"os"
 	"strings"
 	"testing"
 
@@ -12,7 +14,12 @@ import (
 type unsupportedModify struct{}
 
 func TestWriteRejectsInvalidModifyBeforeWriting(t *testing.T) {
-	s := NewStandAloneStorage(&config.Config{DBPath: t.TempDir()})
+	dir, err := ioutil.TempDir("", "standalone_storage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	s := NewStandAloneStorage(&config.Config{DBPath: dir})
 	defer s.Stop()
 
 	for _, batch := range [][]storage.Modify{
