@@ -467,7 +467,7 @@ func (r *Raft) abandonElectionIfLost() {
 // as this node's, and only once per term.
 func (r *Raft) handleVote(m pb.Message) {
 	grant := false
-	if r.State != StateLeader {
+	if m.Term == r.Term && r.State != StateLeader {
 		lastIndex := r.RaftLog.LastIndex()
 		lastTerm, _ := r.RaftLog.Term(lastIndex)
 		upToDate := m.LogTerm > lastTerm || (m.LogTerm == lastTerm && m.Index >= lastIndex)
