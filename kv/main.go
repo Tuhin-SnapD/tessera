@@ -12,7 +12,6 @@ import (
 
 	"github.com/Tuhin-SnapD/tessera/kv/config"
 	"github.com/Tuhin-SnapD/tessera/kv/server"
-	"github.com/Tuhin-SnapD/tessera/kv/storage"
 	"github.com/Tuhin-SnapD/tessera/kv/storage/standalone_storage"
 	"github.com/Tuhin-SnapD/tessera/log"
 	"github.com/Tuhin-SnapD/tessera/proto/pkg/tinykvpb"
@@ -43,7 +42,10 @@ func main() {
 	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds | log.Lshortfile)
 	log.Infof("Server started with conf %+v", conf)
 
-	var store storage.Storage = standalone_storage.NewStandAloneStorage(conf)
+	store, err := standalone_storage.NewStandAloneStorage(conf)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if err := store.Start(); err != nil {
 		log.Fatal(err)
 	}
