@@ -2,9 +2,13 @@ package server
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Tuhin-SnapD/tessera/kv/storage"
+	"github.com/Tuhin-SnapD/tessera/kv/util/engine_util"
 	"github.com/Tuhin-SnapD/tessera/proto/pkg/kvrpcpb"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // The functions below are Server's Raw API. (implements TinyKvServer).
@@ -12,6 +16,9 @@ import (
 
 // RawGet return the corresponding Get response based on RawGetRequest's CF and Key fields
 func (server *Server) RawGet(_ context.Context, req *kvrpcpb.RawGetRequest) (*kvrpcpb.RawGetResponse, error) {
+	if err := validateCF(req.Cf); err != nil {
+		return nil, err
+	}
 	reader, err := server.storage.Reader(req.Context)
 	if err != nil {
 		return nil, err
@@ -30,6 +37,9 @@ func (server *Server) RawGet(_ context.Context, req *kvrpcpb.RawGetRequest) (*kv
 
 // RawPut puts the target data into storage and returns the corresponding response
 func (server *Server) RawPut(_ context.Context, req *kvrpcpb.RawPutRequest) (*kvrpcpb.RawPutResponse, error) {
+	if err := validateCF(req.Cf); err != nil {
+		return nil, err
+	}
 	batch := []storage.Modify{{
 		Data: storage.Put{Key: req.Key, Value: req.Value, Cf: req.Cf},
 	}}
@@ -41,6 +51,9 @@ func (server *Server) RawPut(_ context.Context, req *kvrpcpb.RawPutRequest) (*kv
 
 // RawDelete delete the target data from storage and returns the corresponding response
 func (server *Server) RawDelete(_ context.Context, req *kvrpcpb.RawDeleteRequest) (*kvrpcpb.RawDeleteResponse, error) {
+	if err := validateCF(req.Cf); err != nil {
+		return nil, err
+	}
 	batch := []storage.Modify{{
 		Data: storage.Delete{Key: req.Key, Cf: req.Cf},
 	}}
@@ -52,6 +65,9 @@ func (server *Server) RawDelete(_ context.Context, req *kvrpcpb.RawDeleteRequest
 
 // RawScan scan the data starting from the start key up to limit. and return the corresponding result
 func (server *Server) RawScan(_ context.Context, req *kvrpcpb.RawScanRequest) (*kvrpcpb.RawScanResponse, error) {
+	if err := validateCF(req.Cf); err != nil {
+		return nil, err
+	}
 	reader, err := server.storage.Reader(req.Context)
 	if err != nil {
 		return nil, err
@@ -73,4 +89,15 @@ func (server *Server) RawScan(_ context.Context, req *kvrpcpb.RawScanRequest) (*
 		pairs = append(pairs, &kvrpcpb.KvPair{Key: item.KeyCopy(nil), Value: val})
 	}
 	return &kvrpcpb.RawScanResponse{Kvs: pairs}, nil
+}
+
+func validateCF(cf string) error {
+	for _, known := range engine_util.CFs {
+		if cf == known {
+			return nil
+		}
+	}
+	return status.Errorf(codes.InvalidArgument,
+		"invalid column family %q; accepted values: %s",
+		cf, strings.Join(engine_util.CFs[:], ", "))
 }
