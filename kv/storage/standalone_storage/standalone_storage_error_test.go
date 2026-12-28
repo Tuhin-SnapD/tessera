@@ -1,6 +1,7 @@
 package standalone_storage
 
 import (
+	"io/ioutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,8 +10,13 @@ import (
 )
 
 func TestNewStandAloneStorageReturnsErrorForBadPath(t *testing.T) {
-	blocker := filepath.Join(t.TempDir(), "not-a-directory")
-	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+	dir, err := ioutil.TempDir("", "standalone_storage_error")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	blocker := filepath.Join(dir, "not-a-directory")
+	if err := ioutil.WriteFile(blocker, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	conf := &config.Config{DBPath: filepath.Join(blocker, "db")}
