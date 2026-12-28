@@ -384,8 +384,8 @@ func (r *Raft) Step(m pb.Message) error {
 			}
 		}
 	case pb.MessageType_MsgPropose:
-		if r.State != StateLeader {
-			return nil
+		if r.State != StateLeader || len(m.Entries) == 0 {
+			return ErrProposalDropped
 		}
 		for _, ent := range m.Entries {
 			r.appendEntry(*ent)
@@ -467,7 +467,7 @@ func (r *Raft) abandonElectionIfLost() {
 // as this node's, and only once per term.
 func (r *Raft) handleVote(m pb.Message) {
 	grant := false
-	if m.Term == r.Term && r.State != StateLeader {
+	if r.State != StateLeader {
 		lastIndex := r.RaftLog.LastIndex()
 		lastTerm, _ := r.RaftLog.Term(lastIndex)
 		upToDate := m.LogTerm > lastTerm || (m.LogTerm == lastTerm && m.Index >= lastIndex)
