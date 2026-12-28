@@ -26,14 +26,15 @@ jobs:
       - name: build
         run: make build
 
-      # The suite is filtered to the scope this build claims: elections,
-      # replication and the raw-node contract. The snapshot tests are excluded
-      # because snapshots and log compaction are not built yet.
+      # The whole raft package runs. Tests for features this build does not
+      # have yet (snapshots, log compaction, leader transfer) skip themselves
+      # with the reason and the issue that tracks them, so a new failure is
+      # never hidden behind a -run filter.
       - name: consensus core
-        run: go test ./raft/ -run '2A' -count=1 -v
+        run: go test ./raft/ -count=1 -v
 
       - name: storage and raw API
         run: go test ./kv/... -count=1 -v
 
       - name: race detector
-        run: go test ./raft/ -run '2A' -count=1 -race
+        run: go test ./raft/ -count=1 -race
