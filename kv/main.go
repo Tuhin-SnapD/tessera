@@ -64,6 +64,7 @@ func main() {
 		grpc.InitialWindowSize(1<<30),
 		grpc.InitialConnWindowSize(1<<30),
 		grpc.MaxRecvMsgSize(10*1024*1024),
+		grpc.MaxSendMsgSize(16*1024*1024),
 	)
 	tinykvpb.RegisterTinyKvServer(grpcServer, server.NewServer(store))
 
