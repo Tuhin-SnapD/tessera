@@ -170,7 +170,7 @@ type RaftSim struct {
 	stopCh        chan struct{}
 }
 
-func NewRaftSim(nodeCount int, kv *KVClient) *RaftSim {
+func NewRaftSim(nodeCount int, kv *KVClient) (*RaftSim, error) {
 	s := &RaftSim{
 		kvClient:    kv,
 		autoRunning: true,
@@ -180,9 +180,11 @@ func NewRaftSim(nodeCount int, kv *KVClient) *RaftSim {
 		rng:         rand.New(rand.NewSource(time.Now().UnixNano())),
 		stopCh:      make(chan struct{}),
 	}
-	s.resetLocked(nodeCount)
+	if err := s.resetLocked(nodeCount); err != nil {
+		return nil, err
+	}
 	go s.loop()
-	return s
+	return s, nil
 }
 
 func linkKey(a, b uint64) string {
@@ -192,7 +194,7 @@ func linkKey(a, b uint64) string {
 	return fmt.Sprintf("%d-%d", a, b)
 }
 
-func (s *RaftSim) newNode(id uint64, peers []uint64, storage *peerStorage, applied uint64, kvState map[string]string) *simNode {
+func (s *RaftSim) newNode(id uint64, peers []uint64, storage *peerStorage, applied uint64, kvState map[string]string) (*simNode, error) {
 	if storage == nil {
 		pCopy := make([]uint64, len(peers))
 		copy(pCopy, peers)
@@ -210,7 +212,7 @@ func (s *RaftSim) newNode(id uint64, peers []uint64, storage *peerStorage, appli
 	}
 	rn, err := raft.NewRawNode(cfg)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("node %d: %w", id, err)
 	}
 	hs, _, _ := storage.InitialState()
 	if kvState == nil {
@@ -224,10 +226,10 @@ func (s *RaftSim) newNode(id uint64, peers []uint64, storage *peerStorage, appli
 		hs:      hs,
 		applied: applied,
 		kvState: kvState,
-	}
+	}, nil
 }
 
-func (s *RaftSim) resetLocked(nodeCount int) {
+func (s *RaftSim) resetLocked(nodeCount int) error {
 	if nodeCount != 3 && nodeCount != 5 {
 		nodeCount = 5
 	}
@@ -243,15 +245,19 @@ func (s *RaftSim) resetLocked(nodeCount int) {
 	s.tickCount = 0
 	s.syncedApplied = 0
 	for _, id := range s.peers {
-		n := s.newNode(id, s.peers, nil, 0, nil)
+		n, err := s.newNode(id, s.peers, nil, 0, nil)
+		if err != nil {
+			return err
+		}
 		s.nodes[id] = n
 	}
+	return nil
 }
 
-func (s *RaftSim) Reset(nodeCount int) {
+func (s *RaftSim) Reset(nodeCount int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.resetLocked(nodeCount)
+	return s.resetLocked(nodeCount)
 }
 
 func (s *RaftSim) Close() {
@@ -582,7 +588,10 @@ func (s *RaftSim) ToggleAlive(nodeID uint64) error {
 		n.alive = false
 	} else {
 		// Restart the RawNode from its persisted MemoryStorage + Applied index.
-		restarted := s.newNode(n.id, s.peers, n.storage, n.applied, n.kvState)
+		restarted, err := s.newNode(n.id, s.peers, n.storage, n.applied, n.kvState)
+		if err != nil {
+			return err
+		}
 		s.nodes[nodeID] = restarted
 	}
 	return nil
