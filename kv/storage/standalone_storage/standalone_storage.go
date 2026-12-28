@@ -34,6 +34,11 @@ func (s *StandAloneStorage) Reader(ctx *kvrpcpb.Context) (storage.StorageReader,
 }
 
 func (s *StandAloneStorage) Write(ctx *kvrpcpb.Context, batch []storage.Modify) error {
+	for _, m := range batch {
+		if err := m.Validate(); err != nil {
+			return err
+		}
+	}
 	wb := new(engine_util.WriteBatch)
 	for _, m := range batch {
 		switch data := m.Data.(type) {
