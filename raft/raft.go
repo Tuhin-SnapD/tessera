@@ -384,8 +384,8 @@ func (r *Raft) Step(m pb.Message) error {
 			}
 		}
 	case pb.MessageType_MsgPropose:
-		if r.State != StateLeader {
-			return nil
+		if r.State != StateLeader || len(m.Entries) == 0 {
+			return ErrProposalDropped
 		}
 		for _, ent := range m.Entries {
 			r.appendEntry(*ent)
