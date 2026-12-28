@@ -408,7 +408,7 @@ func TestDuelingCandidates2AB(t *testing.T) {
 	// 3 will be follower again since both 1 and 2 rejects its vote request since 3 does not have a long enough log
 	nt.send(pb.Message{From: 3, To: 3, MsgType: pb.MessageType_MsgHup})
 
-	wlog := newLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Data: nil, Term: 1, Index: 1}}))
+	wlog := mustNewLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Data: nil, Term: 1, Index: 1}}))
 	wlog.committed = 1
 	tests := []struct {
 		sm      *Raft
@@ -418,7 +418,7 @@ func TestDuelingCandidates2AB(t *testing.T) {
 	}{
 		{a, StateFollower, 2, wlog},
 		{b, StateFollower, 2, wlog},
-		{c, StateFollower, 2, newLog(NewMemoryStorage())},
+		{c, StateFollower, 2, mustNewLog(NewMemoryStorage())},
 	}
 
 	for i, tt := range tests {
@@ -465,7 +465,7 @@ func TestCandidateConcede2AB(t *testing.T) {
 	if g := a.Term; g != 1 {
 		t.Errorf("term = %d, want %d", g, 1)
 	}
-	wlog := newLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Data: nil, Term: 1, Index: 1}, {Term: 1, Index: 2, Data: data}}))
+	wlog := mustNewLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Data: nil, Term: 1, Index: 1}, {Term: 1, Index: 2, Data: data}}))
 	wlog.committed = 2
 	wantLog := ltoa(wlog)
 	for i, p := range tt.peers {
@@ -501,7 +501,7 @@ func TestOldMessages2AB(t *testing.T) {
 	// commit a new entry
 	tt.send(pb.Message{From: 1, To: 1, MsgType: pb.MessageType_MsgPropose, Entries: []*pb.Entry{{Data: []byte("somedata")}}})
 
-	ilog := newLog(
+	ilog := mustNewLog(
 		newMemoryStorageWithEnts([]pb.Entry{
 			{}, {Data: nil, Term: 1, Index: 1},
 			{Data: nil, Term: 2, Index: 2}, {Data: nil, Term: 3, Index: 3},
@@ -540,9 +540,9 @@ func TestProposal2AB(t *testing.T) {
 		tt.send(pb.Message{From: 1, To: 1, MsgType: pb.MessageType_MsgHup})
 		tt.send(pb.Message{From: 1, To: 1, MsgType: pb.MessageType_MsgPropose, Entries: []*pb.Entry{{Data: data}}})
 
-		wantLog := newLog(NewMemoryStorage())
+		wantLog := mustNewLog(NewMemoryStorage())
 		if tt.success {
-			wantLog = newLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Data: nil, Term: 1, Index: 1}, {Term: 1, Index: 2, Data: data}}))
+			wantLog = mustNewLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Data: nil, Term: 1, Index: 1}, {Term: 1, Index: 2, Data: data}}))
 			wantLog.committed = 2
 		}
 		base := ltoa(wantLog)
@@ -661,7 +661,7 @@ func TestRecvMessageType_MsgRequestVote2AB(t *testing.T) {
 		sm := newTestRaft(1, []uint64{1, 2}, 10, 1, NewMemoryStorage())
 		sm.State = tt.state
 		sm.Vote = tt.voteFor
-		sm.RaftLog = newLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Index: 1, Term: 2}, {Index: 2, Term: 2}}))
+		sm.RaftLog = mustNewLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Index: 1, Term: 2}, {Index: 2, Term: 2}}))
 
 		// raft.Term is greater than or equal to raft.RaftLog.lastTerm. In this
 		// test we're only testing MessageType_MsgRequestVote responses when the campaigning node
@@ -960,7 +960,7 @@ func TestRecvMessageType_MsgBeat2AA(t *testing.T) {
 
 	for i, tt := range tests {
 		sm := newTestRaft(1, []uint64{1, 2, 3}, 10, 1, NewMemoryStorage())
-		sm.RaftLog = newLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Index: 1, Term: 0}, {Index: 2, Term: 1}}))
+		sm.RaftLog = mustNewLog(newMemoryStorageWithEnts([]pb.Entry{{}, {Index: 1, Term: 0}, {Index: 2, Term: 1}}))
 		sm.Term = 1
 		sm.State = tt.state
 		sm.Step(pb.Message{From: 1, To: 1, MsgType: pb.MessageType_MsgBeat})
@@ -1188,7 +1188,7 @@ func TestRemoveNode3A(t *testing.T) {
 
 func TestCampaignWhileLeader2AA(t *testing.T) {
 	cfg := newTestConfig(1, []uint64{1}, 5, 1, NewMemoryStorage())
-	r := newRaft(cfg)
+	r := mustNewRaft(cfg)
 	if r.State != StateFollower {
 		t.Errorf("expected new node to be follower but got %s", r.State)
 	}
@@ -1561,7 +1561,7 @@ func entsWithConfig(configFunc func(*Config), id uint64, terms ...uint64) *Raft 
 	if configFunc != nil {
 		configFunc(cfg)
 	}
-	sm := newRaft(cfg)
+	sm := mustNewRaft(cfg)
 	sm.Term = terms[len(terms)-1]
 	return sm
 }
@@ -1576,7 +1576,7 @@ func votedWithConfig(configFunc func(*Config), id, vote, term uint64) *Raft {
 	if configFunc != nil {
 		configFunc(cfg)
 	}
-	sm := newRaft(cfg)
+	sm := mustNewRaft(cfg)
 	sm.Term = term
 	return sm
 }
@@ -1618,7 +1618,7 @@ func newNetworkWithConfig(configFunc func(*Config), peers ...stateMachine) *netw
 			if configFunc != nil {
 				configFunc(cfg)
 			}
-			sm := newRaft(cfg)
+			sm := mustNewRaft(cfg)
 			npeers[id] = sm
 		case *Raft:
 			v.id = id
@@ -1730,5 +1730,5 @@ func newTestConfig(id uint64, peers []uint64, election, heartbeat int, storage S
 }
 
 func newTestRaft(id uint64, peers []uint64, election, heartbeat int, storage Storage) *Raft {
-	return newRaft(newTestConfig(id, peers, election, heartbeat, storage))
+	return mustNewRaft(newTestConfig(id, peers, election, heartbeat, storage))
 }

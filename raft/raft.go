@@ -16,6 +16,7 @@ package raft
 
 import (
 	"errors"
+	"fmt"
 	"math/rand"
 	"sort"
 
@@ -166,14 +167,17 @@ type Raft struct {
 }
 
 // newRaft return a raft peer with the given config
-func newRaft(c *Config) *Raft {
+func newRaft(c *Config) (*Raft, error) {
 	if err := c.validate(); err != nil {
-		panic(err.Error())
+		return nil, fmt.Errorf("raft: invalid config: %w", err)
 	}
-	raftlog := newLog(c.Storage)
+	raftlog, err := newLog(c.Storage)
+	if err != nil {
+		return nil, fmt.Errorf("raft: load log: %w", err)
+	}
 	hs, cs, err := c.Storage.InitialState()
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("raft: initial state: %w", err)
 	}
 	r := &Raft{
 		id:                        c.ID,
@@ -203,7 +207,7 @@ func newRaft(c *Config) *Raft {
 	for id := range r.Prs {
 		r.Prs[id].Next = raftlog.LastIndex() + 1
 	}
-	return r
+	return r, nil
 }
 
 // softState is the volatile part of this node's state.

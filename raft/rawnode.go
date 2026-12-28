@@ -85,7 +85,10 @@ type RawNode struct {
 
 // NewRawNode returns a new RawNode given configuration and a list of raft peers.
 func NewRawNode(config *Config) (*RawNode, error) {
-	r := newRaft(config)
+	r, err := newRaft(config)
+	if err != nil {
+		return nil, err
+	}
 	return &RawNode{
 		Raft:       r,
 		prevSoftSt: r.softState(),

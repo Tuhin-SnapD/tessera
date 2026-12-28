@@ -14,7 +14,11 @@
 
 package raft
 
-import pb "github.com/Tuhin-SnapD/tessera/proto/pkg/eraftpb"
+import (
+	"fmt"
+
+	pb "github.com/Tuhin-SnapD/tessera/proto/pkg/eraftpb"
+)
 
 // RaftLog manage the log entries, its struct look like:
 //
@@ -57,24 +61,24 @@ type RaftLog struct {
 
 // newLog returns log using the given storage. It recovers the log
 // to the state that it just commits and applies the latest snapshot.
-func newLog(storage Storage) *RaftLog {
+func newLog(storage Storage) (*RaftLog, error) {
 	firstIndex, err := storage.FirstIndex()
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("raft: first index: %w", err)
 	}
 	lastIndex, err := storage.LastIndex()
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("raft: last index: %w", err)
 	}
 	ents, err := storage.Entries(firstIndex, lastIndex+1)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("raft: entries: %w", err)
 	}
 	// The dummy entry carries the term of the entry just before the first one
 	// in storage, which is the snapshot's last entry (or term 0 at the start).
 	term, err := storage.Term(firstIndex - 1)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("raft: term: %w", err)
 	}
 	entries := make([]pb.Entry, 0, len(ents)+1)
 	entries = append(entries, pb.Entry{Index: firstIndex - 1, Term: term})
@@ -86,7 +90,7 @@ func newLog(storage Storage) *RaftLog {
 		stabled:    lastIndex,
 		committed:  firstIndex - 1,
 		applied:    firstIndex - 1,
-	}
+	}, nil
 }
 
 // first returns the index of the dummy entry, one before the oldest live entry.
