@@ -14,11 +14,14 @@ type StandAloneStorage struct {
 	engines *engine_util.Engines
 }
 
-func NewStandAloneStorage(conf *config.Config) *StandAloneStorage {
-	kvDB := engine_util.CreateDB(conf.DBPath, false)
+func NewStandAloneStorage(conf *config.Config) (*StandAloneStorage, error) {
+	kvDB, err := engine_util.CreateDB(conf.DBPath, false)
+	if err != nil {
+		return nil, err
+	}
 	return &StandAloneStorage{
 		engines: engine_util.NewEngines(kvDB, nil, conf.DBPath, ""),
-	}
+	}, nil
 }
 
 func (s *StandAloneStorage) Start() error {

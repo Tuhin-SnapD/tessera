@@ -1,10 +1,10 @@
 package engine_util
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/Connor1996/badger"
-	"github.com/Tuhin-SnapD/tessera/log"
 )
 
 // Engines keeps references to and data for the engines used by unistore.
@@ -64,7 +64,7 @@ func (en *Engines) Destroy() error {
 }
 
 // CreateDB creates a new Badger DB on disk at path.
-func CreateDB(path string, raft bool) *badger.DB {
+func CreateDB(path string, raft bool) (*badger.DB, error) {
 	opts := badger.DefaultOptions
 	if raft {
 		// Do not need to write blob for raft engine because it will be deleted soon.
@@ -73,11 +73,11 @@ func CreateDB(path string, raft bool) *badger.DB {
 	opts.Dir = path
 	opts.ValueDir = opts.Dir
 	if err := os.MkdirAll(opts.Dir, os.ModePerm); err != nil {
-		log.Fatal(err)
+		return nil, fmt.Errorf("create database directory %s: %w", opts.Dir, err)
 	}
 	db, err := badger.Open(opts)
 	if err != nil {
-		log.Fatal(err)
+		return nil, fmt.Errorf("open database at %s: %w", opts.Dir, err)
 	}
-	return db
+	return db, nil
 }

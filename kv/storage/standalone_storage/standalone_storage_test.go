@@ -19,7 +19,10 @@ func TestWriteRejectsInvalidModifyBeforeWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	s := NewStandAloneStorage(&config.Config{DBPath: dir})
+	s, err := NewStandAloneStorage(&config.Config{DBPath: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer s.Stop()
 
 	for _, batch := range [][]storage.Modify{
