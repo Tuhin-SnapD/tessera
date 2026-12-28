@@ -150,6 +150,10 @@ type Raft struct {
 	// fresh so that two nodes do not campaign at the same tick.
 	randomizedElectionTimeout int
 
+	// quorumAcks records peers that answered an append or heartbeat in the
+	// current leader election-timeout window.
+	quorumAcks map[uint64]bool
+
 	// leadTransferee is id of the leader transfer target when its value is not zero.
 	// Follow the procedure defined in section 3.10 of Raft phd thesis.
 	// (https://web.stanford.edu/~ouster/cgi-bin/papers/OngaroPhD.pdf)
@@ -282,10 +286,21 @@ func (r *Raft) sendHeartbeat(to uint64) {
 func (r *Raft) tick() {
 	switch r.State {
 	case StateLeader:
+		r.electionElapsed++
 		r.heartbeatElapsed++
 		if r.heartbeatElapsed >= r.heartbeatTimeout {
 			r.heartbeatElapsed = 0
 			_ = r.Step(pb.Message{MsgType: pb.MessageType_MsgBeat, From: r.id, To: r.id})
+		}
+		if r.electionElapsed >= r.electionTimeout {
+			r.electionElapsed = 0
+			// The leader itself counts toward quorum; peers must have answered
+			// within the window for it to keep leadership.
+			if (len(r.quorumAcks)+1)*2 <= len(r.Prs) {
+				r.becomeFollower(r.Term, None)
+				return
+			}
+			r.quorumAcks = make(map[uint64]bool)
 		}
 	case StateCandidate, StateFollower:
 		r.electionElapsed++
@@ -305,6 +320,7 @@ func (r *Raft) becomeFollower(term uint64, lead uint64) {
 	r.resetElectionTimer()
 	r.heartbeatElapsed = 0
 	r.votes = make(map[uint64]bool)
+	r.quorumAcks = make(map[uint64]bool)
 }
 
 // becomeCandidate transform this peer's state to candidate
@@ -316,6 +332,7 @@ func (r *Raft) becomeCandidate() {
 	r.resetElectionTimer()
 	r.heartbeatElapsed = 0
 	r.votes = map[uint64]bool{r.id: true}
+	r.quorumAcks = make(map[uint64]bool)
 }
 
 // campaign starts an election: this node becomes a candidate, votes for
@@ -346,6 +363,7 @@ func (r *Raft) becomeLeader() {
 	r.Lead = r.id
 	r.electionElapsed = 0
 	r.heartbeatElapsed = 0
+	r.quorumAcks = make(map[uint64]bool)
 	last := r.RaftLog.LastIndex()
 	for id := range r.Prs {
 		r.Prs[id] = &Progress{Next: last + 1}
@@ -437,10 +455,16 @@ func (r *Raft) Step(m pb.Message) error {
 		if r.State != StateLeader || m.Term < r.Term {
 			return nil
 		}
+		if m.Term == r.Term {
+			r.quorumAcks[m.From] = true
+		}
 		r.handleAppendResponse(m)
 	case pb.MessageType_MsgHeartbeatResponse:
 		if r.State != StateLeader || m.Term < r.Term {
 			return nil
+		}
+		if m.Term == r.Term {
+			r.quorumAcks[m.From] = true
 		}
 		if m.Reject || r.Prs[m.From].Match < r.RaftLog.LastIndex() {
 			r.sendAppend(m.From)
