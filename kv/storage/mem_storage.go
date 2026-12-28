@@ -40,6 +40,11 @@ func (s *MemStorage) Reader(ctx *kvrpcpb.Context) (StorageReader, error) {
 
 func (s *MemStorage) Write(ctx *kvrpcpb.Context, batch []Modify) error {
 	for _, m := range batch {
+		if err := m.Validate(); err != nil {
+			return err
+		}
+	}
+	for _, m := range batch {
 		switch data := m.Data.(type) {
 		case Put:
 			item := memItem{data.Key, data.Value, false}
