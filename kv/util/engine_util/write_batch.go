@@ -8,6 +8,7 @@ import (
 
 type WriteBatch struct {
 	entries       []*badger.Entry
+	deletes       []bool
 	size          int
 	safePoint     int
 	safePointSize int
@@ -31,6 +32,7 @@ func (wb *WriteBatch) SetCF(cf string, key, val []byte) {
 		Key:   KeyWithCF(cf, key),
 		Value: val,
 	})
+	wb.deletes = append(wb.deletes, false)
 	wb.size += len(key) + len(val)
 }
 
@@ -38,6 +40,7 @@ func (wb *WriteBatch) DeleteMeta(key []byte) {
 	wb.entries = append(wb.entries, &badger.Entry{
 		Key: key,
 	})
+	wb.deletes = append(wb.deletes, true)
 	wb.size += len(key)
 }
 
@@ -45,6 +48,7 @@ func (wb *WriteBatch) DeleteCF(cf string, key []byte) {
 	wb.entries = append(wb.entries, &badger.Entry{
 		Key: KeyWithCF(cf, key),
 	})
+	wb.deletes = append(wb.deletes, true)
 	wb.size += len(key)
 }
 
@@ -57,6 +61,7 @@ func (wb *WriteBatch) SetMeta(key []byte, msg proto.Message) error {
 		Key:   key,
 		Value: val,
 	})
+	wb.deletes = append(wb.deletes, false)
 	wb.size += len(key) + len(val)
 	return nil
 }
@@ -68,15 +73,16 @@ func (wb *WriteBatch) SetSafePoint() {
 
 func (wb *WriteBatch) RollbackToSafePoint() {
 	wb.entries = wb.entries[:wb.safePoint]
+	wb.deletes = wb.deletes[:wb.safePoint]
 	wb.size = wb.safePointSize
 }
 
 func (wb *WriteBatch) WriteToDB(db *badger.DB) error {
 	if len(wb.entries) > 0 {
 		err := db.Update(func(txn *badger.Txn) error {
-			for _, entry := range wb.entries {
+			for i, entry := range wb.entries {
 				var err1 error
-				if len(entry.Value) == 0 {
+				if wb.deletes[i] {
 					err1 = txn.Delete(entry.Key)
 				} else {
 					err1 = txn.SetEntry(entry)
@@ -103,6 +109,7 @@ func (wb *WriteBatch) MustWriteToDB(db *badger.DB) {
 
 func (wb *WriteBatch) Reset() {
 	wb.entries = wb.entries[:0]
+	wb.deletes = wb.deletes[:0]
 	wb.size = 0
 	wb.safePoint = 0
 	wb.safePointSize = 0
