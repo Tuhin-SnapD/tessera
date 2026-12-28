@@ -55,7 +55,10 @@ func main() {
 	kv := NewKVClient(*kvAddr)
 	defer kv.Close()
 
-	sim := NewRaftSim(5, kv)
+	sim, err := NewRaftSim(5, kv)
+	if err != nil {
+		log.Fatalf("raft simulator: %v", err)
+	}
 	defer sim.Close()
 
 	mux := http.NewServeMux()
@@ -385,7 +388,10 @@ func main() {
 			Nodes int `json:"nodes"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		sim.Reset(req.Nodes)
+		if err := sim.Reset(req.Nodes); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
 		writeJSON(w, http.StatusOK, sim.Snapshot())
 	})
 
