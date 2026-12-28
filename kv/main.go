@@ -2,10 +2,11 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"net"
 	"os"
 	"os/signal"
-	"strings"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -64,7 +65,10 @@ func main() {
 	)
 	tinykvpb.RegisterTinyKvServer(grpcServer, server.NewServer(store))
 
-	addr := conf.StoreAddr[strings.IndexByte(conf.StoreAddr, ':'):]
+	addr, err := parseListenAddr(conf.StoreAddr)
+	if err != nil {
+		log.Fatal(err)
+	}
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatal(err)
@@ -75,6 +79,20 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Info("Server stopped.")
+}
+
+func parseListenAddr(addr string) (string, error) {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("invalid -addr %q: expected host:port: %w", addr, err)
+	}
+	if port == "" {
+		return "", fmt.Errorf("invalid -addr %q: expected a port", addr)
+	}
+	if _, err := strconv.Atoi(port); err != nil {
+		return "", fmt.Errorf("invalid -addr %q: port must be numeric", addr)
+	}
+	return addr, nil
 }
 
 func handleSignal(grpcServer *grpc.Server) {
